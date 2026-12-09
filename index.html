@@ -52,7 +52,7 @@ input,select{font:inherit;width:100%;background:var(--deep);color:var(--ink);bor
 </style>
 </head>
 <body>
-<header><h1>Dinheiro</h1><div class="sub">Confeitaria Doce Maré · Salvador</div><div class="demo">DEMO com dados fictícios. Nada aqui é real e nada sai do seu aparelho.</div></header>
+<header><h1>Dinheiro</h1><div class="sub" id="bn">Seu negócio</div><div class="demo hide" id="exb">Exemplo com dados fictícios (Confeitaria Doce Maré). Nada aqui é seu. <button class="g" id="exout" style="min-height:32px;padding:4px 10px;margin-left:6px">Sair do exemplo</button></div></header>
 <main>
 <section id="v-caixa"></section>
 <section id="v-orc" class="hide"></section>
@@ -62,7 +62,10 @@ input,select{font:inherit;width:100%;background:var(--deep);color:var(--ink);bor
 <nav id="nav"></nav>
 <div id="toast"></div>
 <script>
-const KEY='mundo-dinheiro-v1';
+let EX=false;try{EX=localStorage.getItem('mundo-dinheiro.mode')==='ex'}catch(e){}
+const KEY=EX?'mundo-dinheiro-v1':'mundo-dinheiro-real-v1';
+function setMode(m){try{localStorage.setItem('mundo-dinheiro.mode',m)}catch(e){}location.reload()}
+function empty(){return{moves:[],quotes:[],debts:[],nid:100,biz:''}}
 const DAY=86400000;
 function today(){const d=new Date();d.setHours(12,0,0,0);return d.getTime()}
 function ago(n){return today()-n*DAY}
@@ -82,13 +85,15 @@ function seed(){return{
   {id:2,name:'Seu Jorge',phone:'71900000002',v:90,due:ago(2),desc:'Pudim'},
   {id:3,name:'Marina',phone:'71900000005',v:920,due:ago(-6),desc:'Encomenda festa (restante)'}],
  nid:100}}
-let S=JSON.parse(localStorage.getItem(KEY)||'null')||seed();
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||(EX?seed():empty());
 function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 const R=v=>'R$ '+Number(v).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+,)/g,'.');
-const fd=t=>new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+const fd=t=>new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'});
 function el(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(k==='class')e.className=attrs[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),attrs[k]);else e.setAttribute(k,attrs[k])}for(const c of kids)e.append(c);return e}
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1800)}
-function wa(phone,msg){window.open('https://wa.me/55'+phone+'?text='+encodeURIComponent(msg),'_blank')}
+function wa(phone,msg){let p=String(phone||'').replace(/\D/g,'');if(p.length<10)return toast('Esse cliente está sem WhatsApp');if(p.indexOf('55')!==0||p.length<12)p='55'+p;window.open('https://wa.me/'+p+'?text='+encodeURIComponent(msg),'_blank')}
+const fdate=t=>{const d=new Date(t);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)};
+const pdate=v=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||'');return m?new Date(+m[1],+m[2]-1,+m[3],12).getTime():null};
 const qTotal=q=>Math.max(0,q.items.reduce((s,i)=>s+i.q*i.p,0)*(1-q.disc/100));
 let tab='caixa';
 const TABS=[['caixa','Caixa'],['orc','Orçamentos'],['deve','Quem deve'],['ajuda','Como funciona']];
@@ -96,6 +101,7 @@ function go(t){tab=t;render()}
 function monthOf(t){const d=new Date(t),n=new Date();return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear()}
 function field(label,input){return el('div',{},el('label',{},label),input)}
 function renderCaixa(c){
+ if(!EX&&!S.moves.length&&!S.quotes.length&&!S.debts.length)c.append(el('div',{class:'card'},el('h2',{},'Bem-vindo'),el('p',{class:'note'},'Está vazio porque é todo seu. Anote o que entrou e saiu, monte orçamentos e registre quem te deve. Tudo fica só neste aparelho.'),el('div',{class:'row'},el('button',{class:'g',onclick:()=>setMode('ex')},'Ver um exemplo'))));
  const ms=S.moves.filter(m=>monthOf(m.d));
  const ein=ms.filter(m=>m.t==='in').reduce((s,m)=>s+m.v,0),eout=ms.filter(m=>m.t==='out').reduce((s,m)=>s+m.v,0);
  const rec=S.debts.reduce((s,d)=>s+d.v,0);
@@ -106,11 +112,11 @@ function renderCaixa(c){
    el('div',{},'A receber',el('b',{},R(rec))),el('div',{},'Orçamentos abertos',el('b',{},String(S.quotes.filter(q=>q.status==='enviado').length))))));
  const desc=el('input',{id:'md',placeholder:'Ex.: Venda de bolo'}),val=el('input',{id:'mv',type:'number',inputmode:'decimal',placeholder:'Valor'}),ty=el('select',{id:'mt'},el('option',{value:'in'},'Entrou'),el('option',{value:'out'},'Saiu'));
  c.append(el('div',{class:'card'},el('h2',{},'Anotar movimento'),field('Tipo',ty),field('Descrição',desc),field('Valor (R$)',val),
-  el('div',{style:'margin-top:12px'},el('button',{class:'p',onclick:()=>{const v=parseFloat(val.value.replace(',','.'));if(!desc.value.trim()||!(v>0))return toast('Preencha descrição e valor');S.moves.push({id:S.nid++,t:ty.value,desc:desc.value.trim(),v,d:today()});save();render();toast('Anotado')}},'Salvar'))));
+  el('div',{style:'margin-top:12px'},el('button',{class:'p',onclick:()=>{const v=parseFloat(val.value.replace(',','.'));if(EX)return toast('Saia do exemplo para anotar os seus');if(!desc.value.trim()||!(v>0))return toast('Preencha descrição e valor');S.moves.push({id:S.nid++,t:ty.value,desc:desc.value.trim(),v,d:today()});save();render();toast('Anotado')}},'Salvar'))));
  const list=el('div',{class:'card'},el('h2',{},'Últimos movimentos'));
  [...S.moves].sort((a,b)=>b.d-a.d).slice(0,12).forEach(m=>list.append(el('div',{class:'li'},el('div',{},el('div',{class:'tit'},m.desc),el('div',{class:'m'},fd(m.d))),el('div',{class:'row'},el('b',{class:m.t==='in'?'in':'out'},(m.t==='in'?'+ ':'- ')+R(m.v)),el('button',{class:'g','aria-label':'Remover '+m.desc,onclick:()=>{S.moves=S.moves.filter(x=>x.id!==m.id);save();render()}},'×')))));
  c.append(list)}
-function quoteMsg(q){const lines=q.items.map(i=>'- '+i.q+'x '+i.n+': '+R(i.q*i.p));return 'Olá, '+q.name.split(' ')[0]+'! Segue seu orçamento da Doce Maré:\n'+lines.join('\n')+(q.disc?'\nDesconto: '+q.disc+'%':'')+'\nTotal: '+R(qTotal(q))+'\nVálido até '+fd(q.valid)+'. Posso confirmar?'}
+function quoteMsg(q){const lines=q.items.map(i=>'- '+i.q+'x '+i.n+': '+R(i.q*i.p));return 'Olá, '+q.name.split(' ')[0]+'! Segue seu orçamento'+(S.biz?' da '+S.biz:'')+':\n'+lines.join('\n')+(q.disc?'\nDesconto: '+q.disc+'%':'')+'\nTotal: '+R(qTotal(q))+'\nVálido até '+fd(q.valid)+'. Posso confirmar?'}
 let draft=[];
 function renderOrc(c){
  const open=S.quotes.filter(q=>q.status==='enviado'),pot=open.reduce((s,q)=>s+qTotal(q),0);
@@ -128,15 +134,15 @@ function renderOrc(c){
  c.append(ls);
  const nm=el('input',{placeholder:'Nome do cliente'}),ph=el('input',{type:'tel',placeholder:'WhatsApp (só números, com DDD)'});
  const inn=el('input',{placeholder:'Item'}),iq=el('input',{type:'number',inputmode:'numeric',placeholder:'Qtd'}),ip=el('input',{type:'number',inputmode:'decimal',placeholder:'Preço un. (R$)'});
- const ds=el('input',{type:'number',inputmode:'numeric',placeholder:'Desconto %',value:'0'}),vl=el('input',{type:'number',inputmode:'numeric',value:'7'});
+ const ds=el('input',{type:'number',inputmode:'numeric',placeholder:'Desconto %',value:'0'}),vl=el('input',{type:'date',value:fdate(today()+7*DAY)});
  const sub=el('div',{class:'note'});
  const upd=()=>{const t=draft.reduce((s,i)=>s+i.q*i.p,0)*(1-(parseFloat(ds.value)||0)/100);sub.textContent=draft.length?draft.map(i=>i.q+'x '+i.n+' = '+R(i.q*i.p)).join(' | ')+' | Total: '+R(t):'Nenhum item ainda.'};
  const nq=el('div',{class:'card'},el('h2',{},'Novo orçamento'),field('Cliente',nm),field('WhatsApp',ph),
   el('div',{class:'two'},field('Item',inn),field('Qtd',iq)),field('Preço unitário (R$)',ip),
   el('div',{style:'margin:10px 0'},el('button',{onclick:()=>{const q=parseInt(iq.value),p=parseFloat(ip.value);if(!inn.value.trim()||!(q>0)||!(p>=0))return toast('Item, qtd e preço');draft.push({n:inn.value.trim(),q,p});inn.value=iq.value=ip.value='';upd()}},'+ Adicionar item')),
-  sub,el('div',{class:'two'},field('Desconto %',ds),field('Validade (dias)',vl)),
-  el('div',{style:'margin-top:12px'},el('button',{class:'p',onclick:()=>{if(!nm.value.trim()||!draft.length)return toast('Nome e pelo menos 1 item');const phn=ph.value.replace(/\D/g,'');const q={id:S.nid++,name:nm.value.trim(),phone:phn||'71900000000',items:draft.slice(),disc:Math.min(100,Math.max(0,parseFloat(ds.value)||0)),valid:today()+(parseInt(vl.value)||7)*DAY,status:'enviado',created:today()};S.quotes.push(q);draft=[];save();render();toast('Orçamento criado');wa(q.phone,quoteMsg(q))}},'Criar e abrir no WhatsApp')),
-  el('p',{class:'note'},'Você confere a mensagem no WhatsApp e envia. Aqui o número é fictício.'));
+  sub,el('div',{class:'two'},field('Desconto %',ds),field('Válido até',vl)),
+  el('div',{style:'margin-top:12px'},el('button',{class:'p',onclick:()=>{if(EX)return toast('Saia do exemplo para anotar os seus');if(!nm.value.trim()||!draft.length)return toast('Nome e pelo menos 1 item');const phn=ph.value.replace(/\D/g,'');const q={id:S.nid++,name:nm.value.trim(),phone:phn,items:draft.slice(),disc:Math.min(100,Math.max(0,parseFloat(ds.value)||0)),valid:pdate(vl.value)||today()+7*DAY,status:'enviado',created:today()};S.quotes.push(q);draft=[];save();render();toast('Orçamento criado');wa(q.phone,quoteMsg(q))}},'Criar e abrir no WhatsApp')),
+  el('p',{class:'note'},'Você confere a mensagem no WhatsApp e envia. Sem WhatsApp do cliente, o orçamento só fica registrado.'));
  ds.addEventListener('input',upd);upd();c.append(nq)}
 function renderDeve(c){
  const tot=S.debts.reduce((s,d)=>s+d.v,0);
@@ -145,23 +151,28 @@ function renderDeve(c){
   const late=Math.floor((today()-d.due)/DAY);
   const tag=late>0?el('span',{class:'tag late'},late+' dia(s) de atraso'):el('span',{class:'tag wait'},late===0?'vence hoje':'vence em '+(-late)+' dia(s)');
   card.append(el('div',{class:'prod'},el('div',{class:'top'},el('span',{class:'tit'},d.name),el('span',{class:'pr'},R(d.v))),el('div',{class:'note'},d.desc+' · vence '+fd(d.due)),el('div',{style:'margin:6px 0'},tag),
-   el('div',{class:'row'},el('button',{class:'p',onclick:()=>wa(d.phone,'Oi, '+d.name.split(' ')[0]+'! Passando para lembrar do pagamento de '+R(d.v)+' ('+d.desc+'). Se já pagou, me avisa que eu confirmo. Obrigada!')},'Cobrar no WhatsApp'),
+   el('div',{class:'row'},el('button',{class:'p',onclick:()=>wa(d.phone,'Oi, '+d.name.split(' ')[0]+'! Passando para lembrar do pagamento de '+R(d.v)+' ('+d.desc+'). Se já pagou, me avisa que eu confirmo. Obrigado(a)!')},'Cobrar no WhatsApp'),
    el('button',{onclick:()=>{S.moves.push({id:S.nid++,t:'in',desc:'Recebido: '+d.name,v:d.v,d:today()});S.debts=S.debts.filter(x=>x.id!==d.id);save();render();toast('Recebido: entrou no Caixa')}},'Recebi'))))});
  if(!S.debts.length)card.append(el('p',{class:'note'},'Ninguém deve nada. Ótimo.'));
- c.append(card)}
+ c.append(card);
+ const dn=el('input',{placeholder:'Nome do cliente'}),dp=el('input',{type:'tel',placeholder:'WhatsApp com DDD'}),dv=el('input',{type:'number',inputmode:'decimal',placeholder:'Valor (R$)'}),dd=el('input',{placeholder:'O que foi (ex.: Bolo de aniversário)'}),du=el('input',{type:'date',value:fdate(today()+7*DAY)});
+ c.append(el('div',{class:'card'},el('h2',{},'Anotar quem deve'),field('Cliente',dn),field('WhatsApp (opcional)',dp),field('Valor (R$)',dv),field('Descrição',dd),field('Vencimento',du),el('div',{style:'margin-top:12px'},el('button',{class:'p',onclick:()=>{const v=parseFloat(dv.value.replace(',','.'));if(EX)return toast('Saia do exemplo para anotar os seus');if(!dn.value.trim()||!(v>0))return toast('Preencha cliente e valor');S.debts.push({id:S.nid++,name:dn.value.trim(),phone:dp.value.replace(/\D/g,''),v,due:pdate(du.value)||today(),desc:dd.value.trim()||'Pagamento'});save();render();toast('Anotado')}},'Salvar'))))}
 function renderAjuda(c){
+ const bz=el('input',{value:S.biz||'',placeholder:'Ex.: Doces da Lu'});
  c.append(el('div',{class:'card'},el('h2',{},'Como funciona'),
   el('p',{},'Três coisas ligadas entre si, para quem vende pelo celular:'),
   el('p',{},'1. Caixa: você anota o que entrou e o que saiu. O app mostra o saldo do mês.'),
   el('p',{},'2. Orçamento: você monta com itens, desconto e validade e abre a mensagem pronta no WhatsApp. Quando o cliente aprova, o valor vai sozinho para Quem deve.'),
   el('p',{},'3. Quem deve: mostra quem está atrasado e abre a cobrança pronta. Quando você marca "Recebi", o valor entra no Caixa.'),
   el('p',{class:'note'},'Os valores são só uma conta simples feita no aparelho. Não é nota fiscal, nem controle contábil, nem pagamento: o dinheiro de verdade continua no seu Pix ou banco.')),
-  el('div',{class:'card'},el('h2',{},'Dados do demo'),el('p',{class:'note'},'Tudo fica só neste aparelho (localStorage). Os nomes e números são inventados.'),
-  el('button',{class:'g',onclick:()=>{if(confirm('Voltar aos exemplos? Seus dados neste aparelho serão apagados.')){S=seed();save();render()}}},'Voltar aos exemplos')))}
+  el('div',{class:'card'},el('h2',{},'Seu negócio e dados'),field('Nome do negócio',bz),el('div',{style:'margin:8px 0'},el('button',{class:'p',onclick:()=>{if(EX)return toast('Saia do exemplo para salvar o seu');S.biz=bz.value.trim();save();render();toast('Salvo')}},'Salvar')),el('p',{class:'note'},'Tudo fica só neste aparelho (localStorage).'),
+  el('div',{class:'row'},el('button',{class:'g',onclick:()=>setMode(EX?'':'ex')},EX?'Sair do exemplo':'Ver um exemplo'),el('button',{class:'g',onclick:()=>{if(EX)return;if(confirm('Apagar seus dados deste aparelho?')){try{localStorage.removeItem(KEY)}catch(e){}location.reload()}}},'Apagar meus dados'))))}
 function render(){
+ document.getElementById('exb').classList.toggle('hide',!EX);document.getElementById('bn').textContent=EX?'Confeitaria Doce Maré · Salvador':(S.biz||'Seu negócio');
  const nav=document.getElementById('nav');nav.replaceChildren(...TABS.map(([k,l])=>el('button',{'aria-current':k===tab?'page':'false',onclick:()=>go(k)},l)));
  for(const [k] of TABS){const s=document.getElementById('v-'+k);s.replaceChildren();s.classList.toggle('hide',k!==tab)}
  const c=document.getElementById('v-'+tab);({caixa:renderCaixa,orc:renderOrc,deve:renderDeve,ajuda:renderAjuda})[tab](c);scrollTo(0,0)}
+document.getElementById('exout').onclick=()=>setMode('');
 render();
 </script>
 </body>
